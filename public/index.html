@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podcast Studio</title>
+<style>
+  :root { --bg:#0b0d12; --panel:#151922; --panel2:#1d2230; --text:#eef1f6; --muted:#8a93a6; --accent:#6c8cff; --red:#ff4d5e; --green:#3ecf8e; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  button, input, select { font:inherit; }
+  .hidden { display:none !important; }
+  .center { min-height:100%; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:var(--panel); border-radius:16px; padding:24px; width:100%; max-width:460px; }
+  h1 { margin:0 0 4px; font-size:22px; } h2 { margin:0 0 12px; font-size:18px; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #2a3042; background:var(--panel2); color:var(--text); }
+  .btn { padding:12px 18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  .btn.full { width:100%; margin-top:18px; }
+  .btn.ghost { background:var(--panel2); color:var(--text); }
+  .btn.red { background:var(--red); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  #preview { width:100%; border-radius:12px; background:#000; aspect-ratio:16/9; object-fit:cover; transform:scaleX(-1); margin-bottom:6px; }
+  /* Studio */
+  #studio { display:flex; flex-direction:column; height:100%; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel); flex-wrap:wrap; }
+  header .title { font-weight:700; flex:1; min-width:120px; }
+  .rec-dot { width:10px; height:10px; border-radius:50%; background:var(--red); display:inline-block; margin-right:6px; animation:blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.2; } }
+  #grid { flex:1; display:grid; gap:8px; padding:8px; min-height:0; grid-auto-rows:1fr; }
+  .tile { position:relative; background:var(--panel2); border-radius:12px; overflow:hidden; min-height:0; }
+  .tile video { width:100%; height:100%; object-fit:cover; display:block; background:#000; }
+  .tile .label { position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.6); padding:3px 9px; border-radius:8px; font-size:13px; }
+  .tile.local video { transform:scaleX(-1); }
+  footer { display:flex; gap:8px; justify-content:center; padding:10px; background:var(--panel); flex-wrap:wrap; }
+  #hostPanel { background:var(--panel); border-top:1px solid #232938; padding:12px 14px; }
+  #hostPanel .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  #hostPanel .row > div { flex:1; min-width:140px; }
+  #hostPanel label { margin-top:0; }
+  #files a { display:inline-block; margin:6px 8px 0 0; padding:6px 10px; background:var(--panel2); border-radius:8px; color:var(--accent); text-decoration:none; font-size:13px; }
+  #status { font-size:13px; color:var(--muted); padding:6px 14px; background:#10131a; }
+  .copyrow { display:flex; gap:8px; } .copyrow input { flex:1; }
+</style>
+</head>
+<body>
+
+<!-- Landing -->
+<div id="landing" class="center hidden">
+  <div class="card">
+    <h1>🎙️ Podcast Studio</h1>
+    <p class="sub">Start a studio, share the guest link, and record separate tracks plus a grid video.</p>
+    <label>Your name</label>
+    <input id="hostName" placeholder="Host name">
+    <label>Episode title</label>
+    <input id="episode" placeholder="Episode 1">
+    <button class="btn full" id="createBtn">Create studio</button>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div id="lobby" class="center hidden">
+  <div class="card">
+    <h2 id="lobbyTitle">Join the studio</h2>
+    <video id="preview" autoplay muted playsinline></video>
+    <label>Your name</label>
+    <input id="name" placeholder="Your name">
+    <label>Camera</label>
+    <select id="camSel"></select>
+    <label>Microphone</label>
+    <select id="micSel"></select>
+    <p class="sub" style="margin-top:12px">Tip: use headphones to avoid echo in the recording.</p>
+    <button class="btn full" id="joinBtn">Join</button>
+    <p id="lobbyErr" style="color:var(--red);font-size:14px"></p>
+  </div>
+</div>
+
+<!-- Studio -->
+<div id="studio" class="hidden">
+  <header>
+    <div class="title" id="studioTitle">Studio</div>
+    <span id="recBadge" class="hidden"><span class="rec-dot"></span><b id="timer">00:00</b></span>
+  </header>
+  <div id="status" class="hidden"></div>
+  <div id="grid"></div>
+  <div id="hostPanel" class="hidden">
+    <label>Guest invite link</label>
+    <div class="copyrow">
+      <input id="inviteLink" readonly>
+      <button class="btn ghost" id="copyBtn">Copy</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div>
+        <label>Individual tracks</label>
+        <select id="recMode">
+          <option value="video">Video + audio (each person)</option>
+          <option value="audio">Audio only (each person)</option>
+        </select>
+      </div>
+      <button class="btn" id="recBtn">● Start recording</button>
+    </div>
+    <div id="files"></div>
+  </div>
+  <footer>
+    <button class="btn ghost" id="micBtn">Mute</button>
+    <button class="btn ghost" id="camBtn">Camera off</button>
+    <button class="btn red" id="leaveBtn">Leave</button>
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const room = params.get('room');
+const hostKey = params.get('host');
+const rand = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n))).map((b) => (b % 36).toString(36)).join('');
+
+let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+let localStream = null;
+let ws, myId, isHost = false, myName = '';
+const peers = new Map();   // id -> { pc, name }
+const tiles = new Map();   // id -> { el, video, name, stream }
+let rec = null;            // local individual recording state
+let comp = null;           // host grid composite state
+let timerInt = null, recStart = 0;
+
+// ---------- Landing ----------
+if (!room) {
+  $('landing').classList.remove('hidden');
+  $('createBtn').onclick = () => {
+    const name = $('hostName').value.trim() || 'Host';
+    const ep = $('episode').value.trim();
+    sessionStorage.setItem('name', name);
+    if (ep) sessionStorage.setItem('episode:' + 'new', ep);
+    const r = rand(10), k = rand(16);
+    if (ep) localStorage.setItem('episode:' + r, ep);
+    location.href = `?room=${r}&host=${k}`;
+  };
+} else {
+  initLobby();
+}
+
+// ---------- Lobby ----------
+async function getMedia() {
+  if (localStream) localStream.getTracks().forEach((t) => t.stop());
+  const cam = $('camSel').value, mic = $('micSel').value;
+  localStream = await navigator.mediaDevices.getUserMedia({
+    video: { deviceId: cam ? { exact: cam } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    audio: { deviceId: mic ? { exact: mic } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+  });
+  $('preview').srcObject = localStream;
+}
+async function initLobby() {
+  $('lobby').classList.remove('hidden');
+  $('lobbyTitle').textContent = hostKey ? 'Open your studio' : 'Join the studio';
+  $('joinBtn').textContent = hostKey ? 'Enter studio' : 'Join';
+  $('name').value = sessionStorage.getItem('name') || '';
+  try {
+    const cfg = await (await fetch('/api/config')).json();
+    iceServers = cfg.iceServers;
+  } catch {}
+  try {
+    await getMedia();
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind, cur) => {
+      sel.innerHTML = '';
+      devs.filter((d) => d.kind === kind).forEach((d, i) => {
+        const o = document.createElement('option');
+        o.value = d.deviceId; o.textContent = d.label || `${kind} ${i + 1}`;
+        sel.appendChild(o);
+      });
+      if (cur) sel.value = cur;
+    };
+    fill($('camSel'), 'videoinput', localStream.getVideoTracks()[0]?.getSettings().deviceId);
+    fill($('micSel'), 'audioinput', localStream.getAudioTracks()[0]?.getSettings().deviceId);
+    $('camSel').onchange = $('micSel').onchange = () => getMedia().catch((e) => ($('lobbyErr').textContent = e.message));
+  } catch (e) {
+    $('lobbyErr').textContent = 'Could not access camera/microphone: ' + e.message + '. Camera access needs HTTPS (or localhost).';
+  }
+  $('joinBtn').onclick = () => {
+    if (!localStream) return;
+    myName = $('name').value.trim() || 'Guest';
+    sessionStorage.setItem('name', myName);
+    $('lobby').classList.add('hidden');
+    $('studio').classList.remove('hidden');
+    connect();
+  };
+}
+
+// ---------- Signaling ----------
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', room, name: myName, hostKey }));
+  ws.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'error') { alert(m.message); location.href = '/'; }
+    else if (m.type === 'joined') {
+      myId = m.id; isHost = m.isHost;
+      addTile(myId, myName + ' (you)', localStream, true);
+      setupHostUI();
+      $('studioTitle').textContent = localStorage.getItem('episode:' + room) || 'Podcast Studio';
+      for (const p of m.peers) { addTile(p.id, p.name, null); await createPeer(p.id, p.name, true); }
+      if (m.rec) startLocalRecording(m.rec.session, m.rec.mode);
+    }
+    else if (m.type === 'peer-joined') { addTile(m.id, m.name, null); await createPeer(m.id, m.name, false); }
+    else if (m.type === 'peer-left') removePeer(m.id);
+    else if (m.type === 'name') { const t = tiles.get(m.id); if (t) { t.name = m.name; t.label.textContent = m.name; } }
+    else if (m.type === 'signal') handleSignal(m.from, m.data);
+    else if (m.type === 'rec') {
+      if (m.action === 'start') { startLocalRecording(m.session, m.mode); if (isHost) startComposite(m.session); }
+      else { stopLocalRecording(); if (isHost) stopComposite(m.session); }
+    }
+  };
+  ws.onclose = () => { if (!rec && !comp) setStatus('Disconnected from studio. Refresh to rejoin.'); };
+}
+const sendWS = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+async function createPeer(id, name, initiator) {
+  const pc = new RTCPeerConnection({ iceServers });
+  peers.set(id, { pc, name });
+  localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  pc.onicecandidate = (e) => e.candidate && sendWS({ type: 'signal', to: id, data: { candidate: e.candidate } });
+  pc.ontrack = (e) => {
+    const t = tiles.get(id);
+    if (!t) return;
+    t.stream = e.streams[0];
+    t.video.srcObject = t.stream;
+    if (comp) connectAudio(id, t.stream);
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') setStatus(`Connection to ${name} failed. A TURN server may be needed.`);
+  };
+  if (initiator) {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    sendWS({ type: 'signal', to: id, data: { description: pc.localDescription } });
+  }
+}
+async function handleSignal(from, data) {
+  const p = peers.get(from);
+  if (!p) return;
+  const pc = p.pc;
+  if (data.description) {
+    await pc.setRemoteDescription(data.description);
+    if (data.description.type === 'offer') {
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      sendWS({ type: 'signal', to: from, data: { description: pc.localDescription } });
+    }
+  } else if (data.candidate) {
+    try { await pc.addIceCandidate(data.candidate); } catch {}
+  }
+}
+function removePeer(id) {
+  const p = peers.get(id);
+  if (p) { p.pc.close(); peers.delete(id); }
+  const t = tiles.get(id);
+  if (t) { t.el.remove(); tiles.delete(id); layout(); }
+  disconnectAudio(id);
+}
+
+// ---------- Tiles ----------
+function addTile(id, name, stream, local) {
+  const el = document.createElement('div');
+  el.className = 'tile' + (local ? ' local' : '');
+  const video = document.createElement('video');
+  video.autoplay = true; video.playsInline = true; video.muted = !!local;
+  if (stream) video.srcObject = stream;
+  const label = document.createElement('div');
+  label.className = 'label'; label.textContent = name;
+  el.append(video, label);
+  $('grid').appendChild(el);
+  tiles.set(id, { el, video, label, name, stream, local: !!local });
+  layout();
+}
+function layout() {
+  const n = tiles.size || 1;
+  const portrait = innerHeight > innerWidth;
+  let cols = portrait ? (n <= 2 ? 1 : 2) : Math.ceil(Math.sqrt(n));
+  $('grid').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+}
+addEventListener('resize', layout);
+
+// ---------- Controls ----------
+$('micBtn').onclick = () => {
+  const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
+  $('micBtn').textContent = t.enabled ? 'Mute' : 'Unmute';
+};
+$('camBtn').onclick = () => {
+  const t = localStream.getVideoTracks()[0]; t.enabled = !t.enabled;
+  $('camBtn').textContent = t.enabled ? 'Camera off' : 'Camera on';
+};
+$('leaveBtn').onclick = () => {
+  if ((rec || comp) && !confirm('A recording is in progress. Leave anyway?')) return;
+  location.href = '/';
+};
+function setStatus(t) { $('status').textContent = t; $('status').classList.toggle('hidden', !t); }
+
+// ---------- Host UI ----------
+function setupHostUI() {
+  if (!isHost) return;
+  $('hostPanel').classList.remove('hidden');
+  $('inviteLink').value = `${location.origin}/?room=${room}`;
+  $('copyBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText($('inviteLink').value); $('copyBtn').textContent = 'Copied'; setTimeout(() => ($('copyBtn').textContent = 'Copy'), 1500); } catch { $('inviteLink').select(); }
+  };
+  $('recBtn').onclick = () => {
+    const starting = !rec;
+    sendWS({ type: 'rec', action: starting ? 'start' : 'stop', mode: $('recMode').value });
+  };
+}
+
+// ---------- Individual recordings (each person's own camera/mic, recorded locally and uploaded) ----------
+function pickMime(audioOnly) {
+  const c = audioOnly
+    ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+    : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  return c.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+}
+function startLocalRecording(session, mode) {
+  if (rec) return;
+  const audioOnly = mode === 'audio';
+  const stream = audioOnly ? new MediaStream(localStream.getAudioTracks()) : localStream;
+  const mime = pickMime(audioOnly);
+  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4_000_000 } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.start(5000);
+  rec = { session, recorder, chunks, mime: recorder.mimeType || mime, audioOnly };
+  if (isHost) { $('recBtn').textContent = '■ Stop recording'; $('recBtn').classList.add('red'); $('recMode').disabled = true; $('files').innerHTML = ''; }
+  $('recBadge').classList.remove('hidden');
+  recStart = Date.now();
+  timerInt = setInterval(() => {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    $('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }, 500);
+  setStatus('Recording… keep this tab open and visible.');
+}
+function stopLocalRecording() {
+  if (!rec) return;
+  const r = rec;
+  clearInterval(timerInt);
+  $('recBadge').classList.add('hidden');
+  if (isHost) { $('recBtn').textContent = '● Start recording'; $('recBtn').classList.remove('red'); $('recMode').disabled = false; }
+  r.recorder.onstop = async () => {
+    const type = r.mime || (r.audioOnly ? 'audio/webm' : 'video/webm');
+    const blob = new Blob(r.chunks, { type });
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    setStatus('Uploading your recording — please don’t close this tab…');
+    const nm = (myName.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'guest') + '-' + myId.slice(0, 3);
+    try {
+      const res = await fetch(`/upload?room=${room}&session=${r.session}&name=${encodeURIComponent(nm)}&ext=${ext}`, { method: 'POST', body: blob });
+      if (!res.ok) throw new Error('Upload failed');
+      setStatus('Your track was uploaded ✔');
+    } catch {
+      setStatus('Upload failed — your recording was saved to your downloads instead.');
+      download(blob, `${nm}.${ext}`);
+    }
+    if (isHost) pollFiles(r.session);
+    rec = null;
+  };
+  r.recorder.stop();
+}
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  return a.href;
+}
+async function pollFiles(session, tries = 0) {
+  try {
+    const r = await (await fetch(`/api/recordings?room=${room}&session=${session}&key=${hostKey}`)).json();
+    const box = $('files');
+    const existing = [...box.querySelectorAll('a[data-srv]')].map((a) => a.dataset.srv);
+    for (const f of r.files) {
+      if (existing.includes(f.name)) continue;
+      const a = document.createElement('a');
+      a.dataset.srv = f.name;
+      a.href = `/files/${room}/${session}/${encodeURIComponent(f.name)}?key=${hostKey}`;
+      a.textContent = `⬇ ${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
+      box.appendChild(a);
+    }
+  } catch {}
+  if (tries < 40) setTimeout(() => pollFiles(session, tries + 1), 4000); // guests may still be uploading
+}
+
+// ---------- Grid composite (host's browser draws everyone onto one canvas + mixes audio) ----------
+let actx = null, adest = null; const audioSrcs = new Map();
+function connectAudio(id, stream) {
+  if (!actx || !stream || !stream.getAudioTracks().length) return;
+  disconnectAudio(id);
+  const src = actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+  src.connect(adest);
+  audioSrcs.set(id, src);
+}
+function disconnectAudio(id) {
+  const s = audioSrcs.get(id);
+  if (s) { try { s.disconnect(); } catch {} audioSrcs.delete(id); }
+}
+function drawGrid(canvas) {
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#0b0d12'; g.fillRect(0, 0, canvas.width, canvas.height);
+  const list = [...tiles.values()];
+  const n = list.length; if (!n) return;
+  const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), gap = 10;
+  const w = (canvas.width - gap * (cols + 1)) / cols, h = (canvas.height - gap * (rows + 1)) / rows;
+  list.forEach((t, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const inRow = row === rows - 1 ? n - cols * (rows - 1) : cols;
+    const off = row === rows - 1 ? ((cols - inRow) * (w + gap)) / 2 : 0;
+    const x = gap + col * (w + gap) + off, y = gap + row * (h + gap);
+    g.fillStyle = '#1d2230'; g.fillRect(x, y, w, h);
+    const v = t.video;
+    if (v.videoWidth) {
+      const vr = v.videoWidth / v.videoHeight, cr = w / h;
+      let sw = v.videoWidth, sh = v.videoHeight, sx = 0, sy = 0;
+      if (vr > cr) { sw = v.videoHeight * cr; sx = (v.videoWidth - sw) / 2; } else { sh = v.videoWidth / cr; sy = (v.videoHeight - sh) / 2; }
+      if (t.local) { g.save(); g.translate(x + w, y); g.scale(-1, 1); g.drawImage(v, sx, sy, sw, sh, 0, 0, w, h); g.restore(); }
+      else g.drawImage(v, sx, sy, sw, sh, x, y, w, h);
+    } else {
+      g.fillStyle = '#2a3042'; g.beginPath(); g.arc(x + w / 2, y + h / 2, Math.min(w, h) / 5, 0, 7); g.fill();
+      g.fillStyle = '#eef1f6'; g.font = `${Math.min(w, h) / 4}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText((t.name || '?')[0].toUpperCase(), x + w / 2, y + h / 2);
+    }
+    const label = t.name.replace(' (you)', '');
+    g.font = '24px system-ui'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const tw = g.measureText(label).width + 20;
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 12, y + h - 46, tw, 34);
+    g.fillStyle = '#fff'; g.fillText(label, x + 22, y + h - 21);
+  });
+}
+function startComposite(session) {
+  if (comp) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  actx = new AudioContext();
+  adest = actx.createMediaStreamDestination();
+  for (const [id, t] of tiles) if (t.stream) connectAudio(id, t.stream);
+  const draw = setInterval(() => drawGrid(canvas), 33);
+  const out = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...adest.stream.getAudioTracks()]);
+  const mime = pickMime(false);
+  const recorder = new MediaRecorder(out, mime ? { mimeType: mime, videoBitsPerSecond: 5_000_000 } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.start(5000);
+  comp = { recorder, chunks, draw, session, mime: recorder.mimeType || mime };
+}
+function stopComposite(session) {
+  if (!comp) return;
+  const c = comp; comp = null;
+  clearInterval(c.draw);
+  c.recorder.onstop = () => {
+    const type = c.mime || 'video/webm';
+    const blob = new Blob(c.chunks, { type });
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    const url = download(blob, `grid-${(localStorage.getItem('episode:' + room) || 'episode').replace(/\W+/g, '-')}.${ext}`);
+    const a = document.createElement('a');
+    a.href = url; a.download = `grid-recording.${ext}`; a.textContent = `⬇ grid-recording.${ext} (${(blob.size / 1048576).toFixed(1)} MB)`;
+    $('files').prepend(a);
+    audioSrcs.forEach((s) => { try { s.disconnect(); } catch {} }); audioSrcs.clear();
+    actx.close(); actx = null;
+  };
+  c.recorder.stop();
+}
+</script>
+</body>
+</html>
